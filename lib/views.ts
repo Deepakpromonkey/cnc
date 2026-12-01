@@ -89,7 +89,7 @@ export async function adminLookups(u?: Viewer) {
     db.scopeOfWork.findMany({ where: { status: "active" }, orderBy: { name: "asc" } }),
     db.flagType.findMany({ where: { status: "active" }, orderBy: { points: "desc" } }),
     settingValue<string[]>("payment_terms_options", ["7th of every month", "30 days", "50% advance, 50% on delivery", "Quarterly in advance", "On receipt"]),
-    db.teamGroup.findMany({ where: { status: "active", ...(u?.role === "group_admin" ? { id: u.groupId ?? "" } : {}) }, orderBy: { name: "asc" } }),
+    db.teamGroup.findMany({ where: { status: "active", ...(u?.role === "group_admin" ? { id: { in: u.groupId ? [u.groupId] : [] } } : {}) }, orderBy: { name: "asc" } }),
   ]);
   const person = (p: (typeof staff)[number]) => ({ id: p.id, name: name(p), dept: p.department?.name ?? "", role: p.role, groupId: p.groupId, reportsToId: p.reportsToId });
   return {

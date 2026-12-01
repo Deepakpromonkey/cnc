@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const u = await requireUser(["client"]);
-  const brandId = u.brandId ?? "";
+  // A client with no brand gets an empty shell, not a crash on an empty UUID.
+  const brandId = { in: u.brandId ? [u.brandId] : [] };
   const [brand, approvals, due, notifs] = await Promise.all([
-    db.brand.findUnique({ where: { id: brandId }, select: { name: true } }),
+    u.brandId ? db.brand.findUnique({ where: { id: u.brandId }, select: { name: true } }) : null,
     db.task.count({ where: { brandId, shareWithClient: true, status: { isClientGate: true } } }),
     db.invoice.count({ where: { brandId, status: { in: ["sent", "viewed", "overdue"] } } }),
     notifsFor(u.id),
