@@ -49,7 +49,7 @@ export const brandScope = cache(async (u: Viewer): Promise<string[] | null> => {
 /** Prisma filter for the tasks a user may see: their brands, or work their team is on. */
 export async function taskScope(u: Viewer): Promise<Prisma.TaskWhereInput> {
   if (u.role === "admin") return {};
-  if (u.role === "client") return { brandId: u.brandId ?? "", shareWithClient: true };
+  if (u.role === "client") return { brandId: { in: u.brandId ? [u.brandId] : [] }, shareWithClient: true };
   if (u.role === "employee") return { assignees: { some: { userId: u.id } } };
   const [brands, team] = await Promise.all([brandScope(u), teamScope(u)]);
   return { OR: [{ brandId: { in: brands ?? [] } }, { csUserId: { in: team ?? [] } }, { assignees: { some: { userId: { in: team ?? [] } } } }] };

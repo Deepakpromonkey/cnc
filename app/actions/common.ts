@@ -223,11 +223,11 @@ export async function quickSearch(question: string): Promise<{ ok: true; hits: J
       for (const p of projects) hits.push({ kind: "project", id: p.id, title: p.name, sub: `Project · ${p.brand.name}`, url: `/admin/tasks?project=${p.id}` });
     }
     if (u.role === "admin" || u.role === "client") {
-      const invoices = await db.invoice.findMany({ where: { AND: [u.role === "client" ? { brandId: u.brandId ?? "" } : {}, { OR: [{ brand: { name: like } }, { notes: like }, ...(n !== null ? [{ number: n }] : [])] }] }, include: { brand: true }, orderBy: { number: "desc" }, take: 4 });
+      const invoices = await db.invoice.findMany({ where: { AND: [u.role === "client" ? { brandId: { in: u.brandId ? [u.brandId] : [] } } : {}, { OR: [{ brand: { name: like } }, { notes: like }, ...(n !== null ? [{ number: n }] : [])] }] }, include: { brand: true }, orderBy: { number: "desc" }, take: 4 });
       for (const i of invoices) hits.push({ kind: "invoice", id: i.id, title: `INV-${i.number} · ${i.brand.name}`, sub: `Invoice · ${i.status}${i.notes ? ` · ${i.notes}` : ""}`, url: `${portal === "/client" ? "/client/money" : "/admin/money"}?inv=${i.id}` });
     }
     if (u.role !== "employee") {
-      const reqs = await db.workRequest.findMany({ where: { AND: [u.role === "client" ? { brandId: u.brandId ?? "" } : bScope ? { brandId: { in: bScope } } : {}, { OR: [{ subject: like }, { brand: { name: like } }, ...(n !== null ? [{ code: n }] : [])] }] }, include: { brand: true }, orderBy: { date: "desc" }, take: 3 });
+      const reqs = await db.workRequest.findMany({ where: { AND: [u.role === "client" ? { brandId: { in: u.brandId ? [u.brandId] : [] } } : bScope ? { brandId: { in: bScope } } : {}, { OR: [{ subject: like }, { brand: { name: like } }, ...(n !== null ? [{ code: n }] : [])] }] }, include: { brand: true }, orderBy: { date: "desc" }, take: 3 });
       for (const r of reqs) hits.push({ kind: "request", id: r.id, title: `“${r.subject}”`, sub: `WR-${r.code} · ${r.brand.name} · ${r.status.replace("_", " ")}`, url: `${portal}/requests?r=${r.id}` });
     }
     return { ok: true, hits: hits.slice(0, 14) };
