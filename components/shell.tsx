@@ -9,6 +9,7 @@ import { Palette, PaletteButton } from "./palette";
 import { SaarthiStaff, askSaarthiStaff, logoutSaarthiStaff, openSaarthiStaff } from "./saarthi-staff";
 import { askSarthi, markAllRead, noteStaffAsk, openNotification, savePrefs, signOut, stopImpersonating, uploadBackdrop } from "@/app/actions/common";
 import { pendingForLogout, saveLogoutReasons, type PendingTask } from "@/app/actions/team";
+import { PasswordForm } from "./client/forms";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; count?: number; hot?: boolean };
 export type Notif = { id: string; title: string; module: string; when: string; read: boolean };
@@ -251,6 +252,12 @@ function Backdrop({ prefs }: { prefs: Prefs }) {
   );
 }
 
+/** Admins and group admins have no Profile page, so their password change sits next to Sign out. */
+function ChangePassword() {
+  const { open } = useUi();
+  return <button className="linkbtn" style={{ fontSize: 11 }} onClick={() => open(<PasswordForm />)}>Change password</button>;
+}
+
 /**
  * Sign out. Staff with unfinished tasks on their desk must say why for each one first; the
  * reasons become today's EOD lines and a note on each task.
@@ -360,7 +367,7 @@ export function Shell({
             <div className="me">
               <div className="avatar">{ini(me.name)}</div>
               <div><b>{me.name}</b>{me.sub}<br />
-                <SignOut checkTasks={portal === "team"} /></div>
+                {portal === "admin" ? <><ChangePassword /> · </> : null}<SignOut checkTasks={portal === "team"} /></div>
             </div>
           </div>
           {children}
