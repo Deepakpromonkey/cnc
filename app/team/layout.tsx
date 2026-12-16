@@ -33,6 +33,7 @@ export default async function TeamLayout({ children }: { children: React.ReactNo
     { href: "/team/attendance", label: "Attendance", icon: "attendance" },
     { href: "/team/concerns", label: "Concerns", icon: "concerns" },
     { href: "/team/announce", label: "Announcements", icon: "announce" },
+    { href: "/team/settings", label: "Settings", icon: "settings" },
     { href: "/team/profile", label: "Profile", icon: "profile" },
   ] : [
     { href: "/team", label: "Today", icon: "today" },

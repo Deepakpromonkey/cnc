@@ -113,3 +113,23 @@ export function SettingsView({ company, roles, statusUse, flagUse, depts, titles
     </section>
   );
 }
+
+/** CS Settings (team portal): the two lists a CS needs to make tasks. Everything else stays admin-only. */
+export function CsSettingsView({ titles, servicing }: { titles: Item[]; servicing: Item[] }) {
+  const { open } = useUi();
+  return (
+    <section className="view on">
+      <PageHead eyebrow="Settings" title={<>Your <em>lists.</em></>} sub="Task titles and servicing types used on the task form. Admins see the same lists in their Settings." />
+      <div className="sgrid">
+        <section className="card">
+          <div className="card-h"><div><div className="eyebrow">Task titles</div><h2>What a task <em>is.</em></h2></div><button className="btn" onClick={() => open(<ListItemForm kind="title" />)}>Add</button></div>
+          {titles.length ? <TagList items={titles} kind="title" /> : <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>No task titles yet. Add one to pick it on a new task.</p>}
+        </section>
+        <section className="card">
+          <div className="card-h"><div><div className="eyebrow">Servicing types</div><h2>Which <em>desk</em> does it.</h2></div><button className="btn" onClick={() => open(<ListItemForm kind="servicing" />)}>Add</button></div>
+          {servicing.length ? <TagList items={servicing} kind="servicing" /> : <p style={{ margin: 0, color: "var(--muted)", fontSize: 12 }}>No servicing types yet.</p>}
+        </section>
+      </div>
+    </section>
+  );
+}
