@@ -47,6 +47,9 @@ export function TaskDrawer({ t, flag }: { t: TaskVM; flag?: boolean }) {
   const L = useLookups();
   const { open } = useUi();
   const [to, setTo] = useState(t.status.id);
+  // Live refresh can bring a new status (someone else moved it): follow it.
+  const [seen, setSeen] = useState(t.status.id);
+  if (seen !== t.status.id) { setSeen(t.status.id); setTo(t.status.id); }
   const target = L.statuses.find((s) => s.id === to);
   const needsNote = !!target?.isRejected;
   return (
