@@ -1,3 +1,5 @@
+import { bumpLive } from "./live";
+
 // Shared shape for every server action's return value.
 export type Result = { ok: true; message?: string; id?: string; url?: string } | { ok: false; error: string };
 
@@ -7,7 +9,9 @@ export const fail = (error: string): Result => ({ ok: false, error });
 /** Wraps an action body so thrown errors (auth, validation, uploads) come back as toasts. */
 export async function guard(fn: () => Promise<Result>): Promise<Result> {
   try {
-    return await fn();
+    const r = await fn();
+    if (r.ok) bumpLive(); // open pages everywhere refresh (components/live.tsx)
+    return r;
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
     const msg = e instanceof Error ? e.message : "Something went wrong";

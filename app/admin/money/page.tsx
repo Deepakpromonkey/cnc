@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { name } from "@/lib/queries";
 import { inr, lakh, rupees } from "@/lib/money";
 import { DAY_MS, fmtDate, fmtWhen, istDateOnly, istParts, istStartOfMonth, monthName } from "@/lib/time";
+import { fileUrl } from "@/lib/storage";
 import { razorpayLive } from "@/lib/razorpay";
 import { MoneyView, type InvVM } from "@/components/admin/ops-views";
 
@@ -23,7 +24,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
     return {
       id: i.id, no: `INV-${i.number}`, brand: i.brand.name, brandId: i.brandId, total: inr(i.totalPaise), totalNum: rupees(i.totalPaise), sub: inr(i.subtotalPaise), gst: `${Number(i.gstRate)}% · ${inr(i.gstPaise)}`,
       issued: i.issueDate ? fmtDate(i.issueDate) : "—", due: i.dueDate ? fmtDate(i.dueDate) : "—", status: i.status, late, note: i.notes ?? i.items[0]?.description ?? "",
-      link: i.razorpayShortUrl, paidOn: i.paidAt ? fmtWhen(i.paidAt, now) : "", balance: rupees(i.totalPaise - paid), paidSoFar: inr(paid), terms: i.brand.paymentTerms ?? "",
+      link: i.razorpayShortUrl, file: fileUrl(i.attachmentFileId, "o"), paidOn: i.paidAt ? fmtWhen(i.paidAt, now) : "", balance: rupees(i.totalPaise - paid), paidSoFar: inr(paid), terms: i.brand.paymentTerms ?? "",
       items: i.items.map((x) => ({ d: x.description, q: Number(x.qty), r: inr(x.unitPaise), a: inr(x.amountPaise) })),
       trail: i.events.map((e) => {
         const m = e.meta as Record<string, string | number | boolean>;

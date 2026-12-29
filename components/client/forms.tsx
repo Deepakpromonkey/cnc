@@ -1,4 +1,5 @@
 "use client";
+import { createContext, useContext, type ReactNode } from "react";
 import { ActionForm, F, Sel, UploadMany, UploadOne, useUi } from "../kit";
 import { raiseRequest } from "@/app/actions/ops";
 import { changePassword } from "@/app/actions/common";
@@ -13,7 +14,14 @@ function Actions({ primary }: { primary: string }) {
 
 export type Me = { name: string; email: string; phone: string; whatsapp: string; instagram: string; website: string; logo: string | null };
 
+const ContactCtx = createContext<Pick<Me, "name" | "phone">>({ name: "", phone: "" });
+/** Who is signed in, so every request form opens with the contact person and number filled in. */
+export function ClientContact({ name, phone, children }: Pick<Me, "name" | "phone"> & { children: ReactNode }) {
+  return <ContactCtx.Provider value={{ name, phone }}>{children}</ContactCtx.Provider>;
+}
+
 export function RequestForm({ projects, projectId, title, me }: { projects: { id: string; name: string }[]; projectId?: string; title?: string; me?: Pick<Me, "name" | "phone"> }) {
+  const contact = useContext(ContactCtx);
   return (
     <ActionForm action={raiseRequest} className="dform">
       <div className="eyebrow">New request</div>
@@ -27,8 +35,8 @@ export function RequestForm({ projects, projectId, title, me }: { projects: { id
           <F label="Priority"><Sel name="priority" options={[["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"], ["low", "Low"]]} value="normal" /></F>
         </div>
         <div className="two">
-          <F label="Contact person"><input name="pocName" defaultValue={me?.name} /></F>
-          <F label="Contact number"><input name="pocContact" defaultValue={me?.phone} /></F>
+          <F label="Contact person"><input name="pocName" defaultValue={me?.name || contact.name} /></F>
+          <F label="Contact number"><input name="pocContact" defaultValue={me?.phone || contact.phone} /></F>
         </div>
         <UploadMany name="files" label="Reference images" hint="Samples, screenshots, your old creatives" linkName="link" />
         <F label="Reference link"><input name="referenceLink" placeholder="Site / Instagram / Drive" /></F>

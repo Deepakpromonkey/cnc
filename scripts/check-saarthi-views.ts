@@ -43,7 +43,7 @@ async function followed(u: Viewer): Promise<string[]> {
   }
   if (u.role === "cs") {
     // app/team/attendance + /team/eod (own) and lib/team-views.ts myTeam (active employees reporting to them).
-    return [u.id, ...ids(await db.user.findMany({ where: { reportsToId: u.id, role: "employee", status: "active" }, select: { id: true } }))];
+    return [u.id, ...ids(await db.user.findMany({ where: { OR: [{ reportsToId: u.id }, { managers: { some: { managerId: u.id } } }], role: "employee", status: "active" }, select: { id: true } }))];
   }
   return [u.id]; // employee: /team/attendance, /team/eod
 }

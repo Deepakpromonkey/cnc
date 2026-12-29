@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ActionButton, ActionForm, Chips, useUi } from "../kit";
 import { useLookups } from "../lookups";
 import { Ext, Field, LinkOrDash, PageHead, Pill, PlusIcon, Stats, Who } from "../ui";
-import { AnnouncementForm, ConcernForm, InvoiceForm, OfflinePaymentForm, RequestForm, TaskForm } from "./forms";
+import { AnnouncementForm, ConcernForm, InvoiceFileForm, InvoiceForm, OfflinePaymentForm, RequestForm, TaskForm } from "./forms";
 import { PriPill } from "./task-drawer";
 import { answerRequest, archiveAnnouncement, reassignConcern, replyConcern, setConcernStatus } from "@/app/actions/ops";
 import { remindAllOverdue, remindInvoice, sendInvoiceAction, voidInvoice } from "@/app/actions/money";
@@ -175,7 +175,7 @@ export function RequestsView({ rows, initial }: { rows: ReqVM[]; initial: string
 // ================= INVOICES =================
 export type InvVM = {
   id: string; no: string; brand: string; brandId: string; total: string; totalNum: number; sub: string; gst: string; issued: string; due: string; status: string; late: number; note: string;
-  link: string | null; paidOn: string; balance: number; paidSoFar: string; terms: string; items: { d: string; q: number; r: string; a: string }[];
+  link: string | null; file: string | null; paidOn: string; balance: number; paidSoFar: string; terms: string; items: { d: string; q: number; r: string; a: string }[];
   trail: { text: string; when: string; by: string; red: boolean }[]; reminders: boolean;
 };
 
@@ -226,6 +226,8 @@ export function MoneyView({ rows, stats, aging, initial, openNew }: { rows: InvV
                 <ActionButton action={remindInvoice} values={{ id: i.id }} className="btn primary">Remind now (Sarthi)</ActionButton>
                 <button className="btn" onClick={() => open(<OfflinePaymentForm id={i.id} label={`${i.no} · ${i.brand}`} balance={String(i.balance)} />)}>Record offline payment</button>
               </> : null}
+              {i.file ? <a className="btn" href={i.file} target="_blank" rel="noopener">Attached invoice</a> : null}
+              {i.status !== "void" ? <button className="btn" onClick={() => open(<InvoiceFileForm id={i.id} label={`${i.no} · ${i.brand}`} />)}>{i.file ? "Replace attachment" : "Attach invoice"}</button> : null}
               {i.status !== "draft" ? <a className="btn" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener">{i.status === "paid" ? "Download receipt" : "Invoice PDF"}</a> : null}
               {i.status !== "paid" && i.status !== "void" ? <ActionButton action={voidInvoice} values={{ id: i.id }} style={{ color: "var(--brand-ink)" }} confirm={`Void ${i.no}? It stays visible as void.`}>Void</ActionButton> : null}
             </div>

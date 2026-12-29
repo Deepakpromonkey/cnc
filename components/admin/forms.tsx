@@ -1,14 +1,14 @@
 "use client";
 // Drawer forms — every column of the spec's tables, laid out like the mockup's FORMS2.
 import { useMemo, useState } from "react";
-import { ActionForm, F, Sec, Sel, Switch, UploadMany, UploadOne, useUi } from "../kit";
+import { ActionForm, F, PickMany, Sec, Sel, Switch, UploadMany, UploadOne, useUi } from "../kit";
 import { useLookups } from "../lookups";
 import { PROJECT_TYPES, CONCERN_CATEGORIES } from "@/lib/status";
 import { saveCompany, saveFlagType, saveListItem, saveStatus, removeStatus, removeFlagType } from "@/app/actions/settings";
 import { saveProject, saveTask } from "@/app/actions/tasks";
 import { addClientLogin, saveBrand, saveUser } from "@/app/actions/people";
 import { logConcern, raiseFlag, raiseRequest, saveAnnouncement } from "@/app/actions/ops";
-import { recordOffline, saveInvoice } from "@/app/actions/money";
+import { attachInvoiceFile, recordOffline, saveInvoice } from "@/app/actions/money";
 import type { TaskVM } from "@/lib/views";
 
 const em = (s: string) => <em style={{ color: "var(--brand-ink)" }}>{s}</em>;
@@ -32,7 +32,13 @@ export function TaskForm({ task, brandId, projectId, title, requestId, link, dup
   const [brand, setBrand] = useState(task?.brandId ?? brandId ?? "");
   const [proj, setProj] = useState(task?.projectId ?? projectId ?? "");
   const projects = L.projects.filter((p) => p.brandId === brand);
-  const brandCs = L.brands.find((b) => b.id === brand)?.cs[0];
+  const picked = L.brands.find((b) => b.id === brand);
+  const brandCs = picked?.cs[0];
+  const poc = [picked?.poc, picked?.pocPhone].filter(Boolean).join(" · ");
+  const [links, setLinks] = useState([link ?? ""]);
+  // Someone from the other team already on an older task stays selectable, so saving doesn't drop them.
+  const assignable: [string, string][] = [...L.employees.map((p) => [p.id, `${p.name} · ${p.dept}`] as [string, string]),
+    ...(task?.assignees ?? []).filter((a) => !L.employees.some((p) => p.id === a.id)).map((a) => [a.id, `${a.name} · ${a.dept}`] as [string, string])];
   return (
     <ActionForm action={saveTask} className="dform">
       <div className="eyebrow">{duplicate ? `Duplicate of ${task?.code}` : task ? `Edit task · ${task.code}` : requestId ? "Convert to task" : "New task"}</div>
@@ -49,13 +55,13 @@ export function TaskForm({ task, brandId, projectId, title, requestId, link, dup
         {proj === "__new" ? <F label="New project name"><input autoComplete="off" name="newProject" placeholder="e.g. Social media · Nov" required /></F> : null}
         <div className="two">
           <F label="Task title (type)"><Sel name="titleId" options={L.titles.map((t) => [t.id, t.name])} value={task?.titleId} placeholder="Pick a title" required /></F>
-          <F label="Servicing"><Sel name="servicingTypeId" options={L.servicing.map((t) => [t.id, t.name])} value={task?.servId} placeholder="—" /></F>
+          <F label="Brand POC"><input autoComplete="off" value={brand ? poc || "Not added on the brand yet" : "Pick a brand first"} disabled /></F>
         </div>
         <F label="Task name"><input autoComplete="off" name="name" defaultValue={duplicate && task ? `${task.name} · copy` : task?.name ?? title ?? ""} placeholder="What exactly is being made" required /></F>
         <F label="Description"><textarea name="description" defaultValue={task?.desc} placeholder="What good looks like, sizes, references" /></F>
         <Sec>People</Sec>
-        <F label="Assignees (multi) · each with their department">
-          <Sel name="assignees" multiple options={L.employees.map((p) => [p.id, `${p.name} · ${p.dept}`])} value={task?.assignees.map((a) => a.id) ?? []} />
+        <F label="Assignees · pick one or more">
+          <PickMany name="assignees" options={assignable} value={task?.assignees.map((a) => a.id) ?? []} />
         </F>
         <div className="two">
           <F label="CS"><Sel key={brand} name="csUserId" options={L.cs.map((p) => [p.id, p.name])} value={task?.cs.id ?? brandCs} placeholder="Pick a CS" required /></F>
@@ -71,8 +77,10 @@ export function TaskForm({ task, brandId, projectId, title, requestId, link, dup
           <F label="Status"><Sel name="statusId" options={L.statuses.map((s) => [s.id, s.name])} value={duplicate ? L.statuses[0]?.id : task?.status.id ?? L.statuses[0]?.id} /></F>
         </div>
         <Sec>Brief & references</Sec>
-        <UploadMany name="files" label="Reference images" hint="Screenshots, mood boards, client samples · JPG, PNG, up to 10 MB each" linkName="link" />
-        <F label="Figma / Docs link"><input autoComplete="off" name="link2" defaultValue={link ?? ""} placeholder="Optional" /></F>
+        <div className="field">Links · up to 5
+          {links.map((v, i) => <input key={i} autoComplete="off" name="links" value={v} onChange={(e) => setLinks(links.map((x, k) => (k === i ? e.target.value : x)))} placeholder={i ? "Another link" : "Google Drive, Figma, Docs, reference"} aria-label={`Link ${i + 1}`} />)}
+          {links.length < 5 ? <button type="button" className="linkbtn" style={{ justifySelf: "start" }} onClick={() => setLinks([...links, ""])}>+ Add another link</button> : null}
+        </div>
         <Switch name="shareWithClient" label="Share with client on portal" sub="They see status and can approve the deliverable" defaultOn={task?.share ?? true} />
         <Switch name="sarthiNudge" label="Sarthi nudges when late" sub="Every 2 h, copies CS" defaultOn={task?.nudge ?? true} />
       </div>
@@ -86,6 +94,8 @@ export type ProjectInit = { id?: string; brandId?: string; name?: string; brandP
 export function ProjectForm({ p = {} }: { p?: ProjectInit }) {
   const L = useLookups();
   const edit = !!p.id;
+  const [brand, setBrand] = useState(p.brandId ?? "");
+  const b = L.brands.find((x) => x.id === brand);
   return (
     <ActionForm action={saveProject} className="dform">
       <div className="eyebrow">{edit ? "Edit project" : "New project"}</div>
@@ -93,7 +103,7 @@ export function ProjectForm({ p = {} }: { p?: ProjectInit }) {
       <div className="form">
         {edit ? <input autoComplete="off" type="hidden" name="id" value={p.id} /> : null}
         <div className="two">
-          <F label="Brand"><Sel name="brandId" options={L.brands.map((b) => [b.id, b.name])} value={p.brandId} placeholder="Pick a brand" required /></F>
+          <F label="Brand"><select name="brandId" value={brand} required onChange={(e) => setBrand(e.target.value)}><option value="">Pick a brand</option>{L.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></F>
           <F label="Project name"><input autoComplete="off" name="name" defaultValue={p.name} required /></F>
         </div>
         <div className="two">
@@ -103,8 +113,8 @@ export function ProjectForm({ p = {} }: { p?: ProjectInit }) {
         <F label="Description"><textarea name="description" defaultValue={p.description} /></F>
         <F label="Scope of work (multi)"><Sel name="scope" multiple options={L.scope.map((s) => [s.id, s.name])} value={p.scopeIds ?? []} /></F>
         <div className="two">
-          <F label="Brand POC"><input autoComplete="off" name="brandPoc" defaultValue={p.brandPoc} /></F>
-          <F label="POC phone"><input autoComplete="off" name="pocPhone" defaultValue={p.pocPhone} /></F>
+          <F label="Brand POC"><input autoComplete="off" key={`n-${brand}`} name="brandPoc" defaultValue={p.brandPoc || b?.poc} /></F>
+          <F label="POC phone"><input autoComplete="off" key={`p-${brand}`} name="pocPhone" defaultValue={p.pocPhone || b?.pocPhone} /></F>
         </div>
         <div className="two">
           <F label="Start date"><input autoComplete="off" type="date" name="startDate" defaultValue={p.startKey} /></F>
@@ -200,7 +210,10 @@ export function UserForm({ u, role }: { u?: UserInit; role?: string }) {
   const [g, setG] = useState(x.groupId ?? (ga ? L.me.groupId ?? "" : ""));
   const staffRole = r === "cs" || r === "employee" || r === "group_admin";
   // Hierarchy: employee → a CS (or group admin) of the same group; CS → a group admin of the group.
-  const bosses = L.staff.filter((p) => p.id !== u?.id && p.groupId === g && (r === "employee" ? p.role === "cs" || p.role === "group_admin" : p.role === "group_admin"));
+  // An admin can be picked too: they sit above every group.
+  const bosses = L.staff.filter((p) => p.id !== u?.id && (p.role === "admin" || (p.groupId === (g || null) && !!g && (r === "employee" ? p.role === "cs" || p.role === "group_admin" : p.role === "group_admin"))));
+  const [boss, setBoss] = useState(x.reportsToId ?? "");
+  const moreCs = L.staff.filter((p) => p.role === "cs" && !!g && p.groupId === g && p.id !== u?.id && p.id !== boss);
   const roleOpts: [string, string][] = ga ? [["employee", "Employee"], ["cs", "Client servicing"]]
     : [["employee", "Employee"], ["cs", "Client servicing"], ["group_admin", "Group admin"], ["admin", "Admin"], ["client", "Client"]];
   const fi = (label: string, k: string, type = "text", ph?: string) => <F label={label}><input autoComplete="off" type={type} name={k} defaultValue={x[k] ?? ""} placeholder={ph} /></F>;
@@ -222,9 +235,11 @@ export function UserForm({ u, role }: { u?: UserInit; role?: string }) {
             {ga ? <F label="Group"><input autoComplete="off" type="hidden" name="groupId" value={g} /><input autoComplete="off" value={L.groups.find((x) => x.id === g)?.name ?? "—"} disabled /></F>
               : <F label="Group"><select name="groupId" value={g} onChange={(e) => setG(e.target.value)}><option value="">{r === "group_admin" ? "Pick a group" : "No group"}</option>{L.groups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></F>}
             {r === "group_admin" ? <F label="Reports to"><input autoComplete="off" value="Admin" disabled /></F>
-              : <F label="Reports to"><Sel name="reportsToId" key={`${g}-${r}`} options={bosses.map((p) => [p.id, `${p.name} · ${p.role === "cs" ? "CS" : "Group admin"}`])} value={x.reportsToId} placeholder={g ? "—" : "Pick a group first"} /></F>}
+              : <F label="Reports to"><select name="reportsToId" value={bosses.some((p) => p.id === boss) ? boss : ""} onChange={(e) => setBoss(e.target.value)}><option value="">—</option>{bosses.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.role === "cs" ? "CS" : p.role === "admin" ? "Admin" : "Group admin"}</option>)}</select></F>}
           </div>
         ) : null}
+        {r === "employee" && moreCs.length ? <F label="Also reports to · pick any other CS"><input type="hidden" name="managersField" value="1" /><PickMany key={`${g}-${boss}`} name="managers" options={moreCs.map((p) => [p.id, p.name])} value={(x.managerIds ?? "").split(",").filter(Boolean)} /></F> : null}
+        {r === "cs" && !ga ? <F label="Brands they handle · pick all at once"><input type="hidden" name="brandsField" value="1" /><PickMany name="brands" options={L.brands.map((b) => [b.id, b.name])} value={(x.brandIds ?? "").split(",").filter(Boolean)} /></F> : null}
         <div className="two">{fi("Designation", "designation")}<UploadOne name="photo" label="Photo" hint="Square works best · shows on tasks and attendance" round existing={u?.photo} /></div>
         <div className="two">
           <F label="Gender"><Sel name="gender" options={[["", "—"], ["female", "Female"], ["male", "Male"], ["other", "Other"]]} value={x.gender ?? ""} /></F>
@@ -285,6 +300,7 @@ export function InvoiceForm({ brandId }: { brandId?: string }) {
           <F label="Issue date"><input autoComplete="off" type="date" name="issueDate" defaultValue={today()} /></F>
           <F label="Due"><select name="dueRule"><option>7th of next month</option><option>30 days</option><option>15 days</option><option>On receipt</option></select></F>
         </div>
+        <FileField name="attachment" label="Attach your own invoice (optional)" />
         <F label="Notes (shows on the invoice)"><textarea name="notes" placeholder="Monthly retainer · October" /></F>
         <Switch name="razorpay" label="Razorpay payment link" sub="Client pays from their portal · UPI, card, netbanking" defaultOn />
         <Switch name="reminders" label="Sarthi reminders" sub="3 days before, on due date, then every 5 days" defaultOn />
@@ -293,6 +309,22 @@ export function InvoiceForm({ brandId }: { brandId?: string }) {
         <button className="btn primary" type="submit" name="send" value="1">Send to client</button>
         <button className="btn" type="submit" name="send" value="0">Save draft</button>
       </div>
+    </ActionForm>
+  );
+}
+
+/** PDF or image of an invoice made outside the CRM. */
+function FileField({ name, label, required }: { name: string; label: string; required?: boolean }) {
+  return <F label={label}><input type="file" name={name} accept="application/pdf,image/jpeg,image/png" required={required} /><small className="muted">PDF, JPG or PNG up to 10 MB · the client can open it from their portal</small></F>;
+}
+
+export function InvoiceFileForm({ id, label }: { id: string; label: string }) {
+  return (
+    <ActionForm action={attachInvoiceFile} className="dform">
+      <div className="eyebrow">{label}</div>
+      <h2>Attach the {em("invoice.")}</h2>
+      <div className="form"><input type="hidden" name="id" value={id} /><FileField name="attachment" label="Invoice file" required /></div>
+      <Actions primary="Attach" />
     </ActionForm>
   );
 }
@@ -395,6 +427,7 @@ export function AnnouncementForm({ a = {}, holiday }: { a?: AnnInit; holiday?: b
 export function RequestForm({ brandId }: { brandId?: string }) {
   const L = useLookups();
   const [brand, setBrand] = useState(brandId ?? L.brands[0]?.id);
+  const b = L.brands.find((x) => x.id === brand);
   return (
     <ActionForm action={raiseRequest} className="dform">
       <div className="eyebrow">Log a work request</div>
@@ -408,7 +441,7 @@ export function RequestForm({ brandId }: { brandId?: string }) {
         <F label="Subject"><input autoComplete="off" name="subject" required /></F>
         <F label="Description"><textarea name="description" /></F>
         <div className="two"><F label="Needed by"><input autoComplete="off" type="date" name="neededBy" /></F><F label="Came in via"><select name="channel"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="email">Email</option></select></F></div>
-        <div className="two"><F label="POC"><input autoComplete="off" name="pocName" /></F><F label="POC contact"><input autoComplete="off" name="pocContact" /></F></div>
+        <div className="two"><F label="POC"><input key={brand} autoComplete="off" name="pocName" defaultValue={b?.poc} /></F><F label="POC contact"><input key={brand} autoComplete="off" name="pocContact" defaultValue={b?.pocPhone} /></F></div>
         <UploadMany name="files" label="Reference images" hint="What the client sent on WhatsApp" linkName="link" />
         <div className="two"><F label="Reference link"><input autoComplete="off" name="referenceLink" placeholder="Site / Figma" /></F><F label="Priority"><Sel name="priority" options={PRI} value="normal" /></F></div>
       </div>

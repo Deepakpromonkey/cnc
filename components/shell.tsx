@@ -10,6 +10,7 @@ import { SaarthiStaff, askSaarthiStaff, logoutSaarthiStaff, openSaarthiStaff } f
 import { askSarthi, markAllRead, noteStaffAsk, openNotification, savePrefs, signOut, stopImpersonating, uploadBackdrop } from "@/app/actions/common";
 import { pendingForLogout, saveLogoutReasons, type PendingTask } from "@/app/actions/team";
 import { PasswordForm } from "./client/forms";
+import { LiveRefresh } from "./live";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; count?: number; hot?: boolean };
 export type Notif = { id: string; title: string; module: string; when: string; read: boolean };
@@ -325,6 +326,7 @@ export function Shell({
   const active = (href: string) => (href === base ? path === base : path.startsWith(href));
   return (
     <UiProvider>
+      <LiveRefresh />
       <Palette nav={nav} />
       {staff ? <SaarthiStaff url={staff.url} staffKey={staff.key} /> : null}
       <div className="shell">

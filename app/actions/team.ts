@@ -95,7 +95,7 @@ export async function applyLeave(fd: FormData): Promise<Result> {
     const l = await db.leaveRequest.create({ data: { userId: u.id, fromDate: dateOnly(from), toDate: dateOnly(to), type, reason: opt(fd, "reason") } });
     await audit(db, u, "leave.requested", "leave_request", l.id, undefined, { from, to, type });
     // Leave goes to the super admin, the person's group admin and the CS they report to.
-    const admins = await db.user.findMany({ where: { status: "active", OR: [{ role: "admin" }, ...(u.groupId ? [{ role: "group_admin" as const, groupId: u.groupId }] : []), ...(u.reportsToId ? [{ id: u.reportsToId }] : [])] }, select: { id: true, role: true } });
+    const admins = await db.user.findMany({ where: { status: "active", OR: [{ role: "admin" }, ...(u.groupId ? [{ role: "group_admin" as const, groupId: u.groupId }] : []), ...(u.reportsToId ? [{ id: u.reportsToId }] : []), { manages: { some: { userId: u.id } } }] }, select: { id: true, role: true } });
     await emit(db, "leave.requested", { leave: { id: l.id, from, to, type }, by: fullName(u) },
       admins.map((a) => ({ userId: a.id, module: "attendance" as const, title: `${fullName(u)} applied for ${type.replace("_", " ")} leave`, body: `${from}${to !== from ? ` → ${to}` : ""}`, link: a.role === "cs" ? "/team/people" : "/admin/attendance" })));
     return ok("Leave request sent");

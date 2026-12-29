@@ -1,6 +1,6 @@
 import { requireUser, fullName } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { brandScope, notifsFor, prefsFor, taskScope } from "@/lib/queries";
+import { brandScope, notifsFor, prefsFor, reportsToWhere, taskScope } from "@/lib/queries";
 import { teamLookups } from "@/lib/team-views";
 import { Shell, type NavItem } from "@/components/shell";
 import { LookupsProvider } from "@/components/lookups";
@@ -18,7 +18,7 @@ export default async function TeamLayout({ children }: { children: React.ReactNo
     db.task.count({ where: { assignees: { some: { userId: u.id } }, status: { isDone: false } } }),
     u.role === "cs" ? db.task.count({ where: { AND: [await taskScope(u), { status: { isReview: true } }] } }) : 0,
     u.role === "cs" ? db.workRequest.count({ where: { brandId: { in: scope }, status: "new" } }) : 0,
-    u.role === "cs" ? db.user.count({ where: { reportsToId: u.id, role: "employee", status: "active" } }) : 0,
+    u.role === "cs" ? db.user.count({ where: { ...reportsToWhere(u.id), role: "employee", status: "active" } }) : 0,
   ]);
   const nav: NavItem[] = u.role === "cs" ? [
     { href: "/team", label: "Today", icon: "today" },
@@ -33,6 +33,7 @@ export default async function TeamLayout({ children }: { children: React.ReactNo
     { href: "/team/attendance", label: "Attendance", icon: "attendance" },
     { href: "/team/concerns", label: "Concerns", icon: "concerns" },
     { href: "/team/announce", label: "Announcements", icon: "announce" },
+    { href: "/team/settings", label: "Settings", icon: "settings" },
     { href: "/team/profile", label: "Profile", icon: "profile" },
   ] : [
     { href: "/team", label: "Today", icon: "today" },

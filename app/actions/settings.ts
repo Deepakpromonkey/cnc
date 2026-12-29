@@ -101,8 +101,10 @@ export async function removeFlagType(fd: FormData): Promise<Result> {
 // ---------- simple lists ----------
 export async function saveListItem(fd: FormData): Promise<Result> {
   return guard(async () => {
-    const u = await actor(["admin"]);
+    const u = await actor(["admin", "cs"]);
     const kind = str(fd, "kind"), id = opt(fd, "id"), name = str(fd, "name");
+    // CS manage only the lists on the task form (team portal Settings); the rest stay admin-only.
+    if (u.role === "cs" && kind !== "title" && kind !== "servicing") return fail("Only an admin can change this list");
     if (!name) return fail("Name is required");
     const status = str(fd, "status") === "inactive" ? "inactive" : "active";
     let row: { id: string };

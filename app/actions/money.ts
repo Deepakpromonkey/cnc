@@ -5,6 +5,7 @@ import { actor } from "@/lib/auth";
 import { audit, emit } from "@/lib/events";
 import { gstSplit, inr, toPaise } from "@/lib/money";
 import { invNo, recordPayment, sendInvoice } from "@/lib/invoices";
+import { filesFrom, saveDocument } from "@/lib/storage";
 import { fail, guard, ok, opt, str, type Result } from "@/lib/result";
 import { DAY_MS, dateOnly, fmtDate, istDateKey } from "@/lib/time";
 
@@ -32,11 +33,13 @@ export async function saveInvoice(fd: FormData): Promise<Result> {
     const { gst, total } = gstSplit(subtotal, gstRate);
     const issue = dateOnly(str(fd, "issueDate") || istDateKey());
     const due = dueFrom(str(fd, "dueRule") || "7th of next month", issue);
+    const doc = filesFrom(fd, "attachment")[0];
+    const file = doc ? await saveDocument(doc, "invoice", u.id) : null;
     const inv = await db.$transaction(async (tx) => {
       const inv = await tx.invoice.create({
         data: {
           brandId, issueDate: issue, dueDate: due, subtotalPaise: subtotal, gstRate, gstPaise: gst, totalPaise: total, notes: opt(fd, "notes"),
-          remindersEnabled: str(fd, "reminders") === "on", createdById: u.id, items: { create: items.map((i) => ({ ...i, qty: i.qty })) },
+          remindersEnabled: str(fd, "reminders") === "on", createdById: u.id, attachmentFileId: file?.id ?? null, items: { create: items.map((i) => ({ ...i, qty: i.qty })) },
         },
       });
       await tx.invoiceEvent.create({ data: { invoiceId: inv.id, kind: "created", byUserId: u.id } });
@@ -48,6 +51,21 @@ export async function saveInvoice(fd: FormData): Promise<Result> {
       return ok(`${invNo(inv.number)} sent · ${inr(total)}`, { id: inv.id });
     }
     return ok(`${invNo(inv.number)} saved as draft`, { id: inv.id });
+  });
+}
+
+/** Attach (or replace) the invoice made outside the CRM. */
+export async function attachInvoiceFile(fd: FormData): Promise<Result> {
+  return guard(async () => {
+    const u = await actor(["admin"]);
+    const id = str(fd, "id");
+    const inv = await db.invoice.findUniqueOrThrow({ where: { id } });
+    const doc = filesFrom(fd, "attachment")[0];
+    if (!doc) return fail("Pick a PDF or image");
+    const file = await saveDocument(doc, "invoice", u.id);
+    await db.invoice.update({ where: { id }, data: { attachmentFileId: file.id } });
+    await audit(db, u, "invoice.file.attached", "invoice", id, { attachmentFileId: inv.attachmentFileId }, { attachmentFileId: file.id });
+    return ok("Invoice attached");
   });
 }
 

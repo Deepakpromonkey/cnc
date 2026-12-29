@@ -84,6 +84,20 @@ export async function saveImage(file: globalThis.File, purpose: FilePurpose, upl
   });
 }
 
+/** Invoices only: a PDF stored as it is, or an image through the usual checks. */
+export async function saveDocument(file: globalThis.File, purpose: FilePurpose, uploadedBy: string | null) {
+  if (file.size > MAX_BYTES) throw new UploadError(`${file.name} is over 10 MB`);
+  const raw = Buffer.from(await file.arrayBuffer());
+  if (raw.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    if (!["image/jpeg", "image/png"].includes(sniff(raw) ?? "")) throw new UploadError(`${file.name} is not a PDF, JPG or PNG`);
+    return saveImage(file, purpose, uploadedBy);
+  }
+  const id = randomUUID();
+  const storageKey = `${purpose}/${new Date().toISOString().slice(0, 7)}/${id}.pdf`;
+  await storage.put(storageKey, raw);
+  return db.file.create({ data: { id, storageKey, originalName: file.name.slice(0, 200), mime: "application/pdf", bytes: raw.length, uploadedBy, purpose } });
+}
+
 export async function saveImages(files: globalThis.File[], purpose: FilePurpose, uploadedBy: string | null) {
   const out = [];
   for (const f of files.filter((f) => f && f.size)) out.push(await saveImage(f, purpose, uploadedBy));
