@@ -1,5 +1,5 @@
 "use server";
-import type { Frequency, Gender, Role } from "@prisma/client";
+import type { Frequency, Gender, Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { actor, fullName } from "@/lib/auth";
 import { audit, emit } from "@/lib/events";
@@ -102,10 +102,39 @@ async function placeInHierarchy(u: { id: string; role: Role; groupId: string | n
   if (reportsToId === editingId) return { error: "Someone can't report to themselves" };
   const boss = await db.user.findUnique({ where: { id: reportsToId } });
   if (!boss || boss.status !== "active") return { error: "Pick an active person to report to" };
-  if (role === "employee" && boss.role !== "cs" && boss.role !== "group_admin") return { error: "Employees report to a CS or their group admin" };
-  if (role === "cs" && boss.role !== "group_admin") return { error: "CS report to a group admin" };
+  if (role === "employee" && !["cs", "group_admin", "admin"].includes(boss.role)) return { error: "Employees report to a CS, their group admin or an admin" };
+  if (role === "cs" && boss.role !== "group_admin" && boss.role !== "admin") return { error: "CS report to a group admin or an admin" };
+  if (boss.role === "admin") return { groupId, reportsToId };
   if (boss.groupId !== groupId) return { error: "They report to someone outside their group" };
   return { groupId, reportsToId };
+}
+
+type Tx = Prisma.TransactionClient;
+
+/** Extra CS an employee reports to: same group only, never themselves or their main manager. */
+async function setManagers(tx: Tx, user: { id: string; role: Role; groupId: string | null; reportsToId: string | null }, fd: FormData) {
+  if (user.role === "employee" && !fd.has("managersField")) {
+    await tx.userManager.deleteMany({ where: { userId: user.id, OR: [{ manager: { groupId: { not: user.groupId } } }, { managerId: user.reportsToId ?? user.id }] } });
+    return;
+  }
+  const wanted = user.role === "employee" && user.groupId ? all(fd, "managers").filter((x) => x !== user.id && x !== user.reportsToId) : [];
+  const valid = wanted.length ? await tx.user.findMany({ where: { id: { in: wanted }, role: "cs", status: "active", groupId: user.groupId }, select: { id: true } }) : [];
+  await tx.userManager.deleteMany({ where: { userId: user.id } });
+  if (valid.length) await tx.userManager.createMany({ data: valid.map((m) => ({ userId: user.id, managerId: m.id })) });
+}
+
+/** The brands a CS handles, set in one go. A brand never ends up without a CS. */
+async function setBrands(tx: Tx, userId: string, ids: string[]) {
+  const have = await tx.brandCs.findMany({ where: { userId, brand: { status: "active" } }, include: { brand: { include: { cs: true } } } });
+  for (const row of have.filter((h) => !ids.includes(h.brandId))) {
+    const others = row.brand.cs.filter((c) => c.userId !== userId);
+    if (!others.length) throw new Error(`${row.brand.name} has no other CS. Add one on the brand first`);
+    await tx.brandCs.deleteMany({ where: { brandId: row.brandId, userId } });
+    if (row.isPrimary && !others.some((o) => o.isPrimary)) await tx.brandCs.updateMany({ where: { brandId: row.brandId, userId: others[0].userId }, data: { isPrimary: true } });
+  }
+  const add = ids.filter((b) => !have.some((h) => h.brandId === b));
+  const brands = await tx.brand.findMany({ where: { id: { in: add } }, include: { cs: true } });
+  if (brands.length) await tx.brandCs.createMany({ data: brands.map((b) => ({ brandId: b.id, userId, isPrimary: !b.cs.length })), skipDuplicates: true });
 }
 
 export async function saveUser(fd: FormData): Promise<Result> {
@@ -150,7 +179,13 @@ export async function saveUser(fd: FormData): Promise<Result> {
     if (id) {
       const before = await db.user.findUniqueOrThrow({ where: { id } });
       if (before.id === u.id && (data.role !== "admin" || data.status !== "active")) return fail("You can't demote or deactivate yourself");
-      await db.user.update({ where: { id }, data });
+      if (before.deletedAt) return fail("That user was deleted");
+      await db.$transaction(async (tx) => {
+        await tx.user.update({ where: { id }, data });
+        await setManagers(tx, { id, ...data }, fd);
+        if (u.role === "admin" && role === "cs" && fd.has("brandsField")) await setBrands(tx, id, all(fd, "brands"));
+        if (before.groupId !== data.groupId || data.role !== "cs") await tx.userManager.deleteMany({ where: { managerId: id, ...(data.role === "cs" ? { user: { groupId: { not: data.groupId } } } : {}) } });
+      });
       // People who reported to someone now outside their group (or no longer a manager) lose that link.
       if (before.groupId !== data.groupId || before.role !== data.role) {
         await db.user.updateMany({ where: { reportsToId: id, ...(data.role === "cs" || data.role === "group_admin" ? { NOT: { groupId: data.groupId } } : {}) }, data: { reportsToId: null } });
@@ -159,7 +194,12 @@ export async function saveUser(fd: FormData): Promise<Result> {
       await audit(db, u, "user.updated", "user", id, { ...before, passwordHash: undefined }, data);
       return ok("Saved");
     }
-    const c = await db.user.create({ data: { ...data, invitedAt: new Date(), createdBy: u.id } });
+    const c = await db.$transaction(async (tx) => {
+      const c = await tx.user.create({ data: { ...data, invitedAt: new Date(), createdBy: u.id } });
+      await setManagers(tx, c, fd);
+      if (u.role === "admin" && role === "cs" && fd.has("brandsField")) await setBrands(tx, c.id, all(fd, "brands"));
+      return c;
+    });
     await audit(db, u, "user.invited", "user", c.id, undefined, data);
     if (str(fd, "invite") !== "") {
       await sendResetLink(c.id);
@@ -176,10 +216,44 @@ export async function setUserStatus(fd: FormData): Promise<Result> {
     const status = str(fd, "status") === "inactive" ? "inactive" : "active";
     if (id === u.id) return fail("You can't deactivate yourself");
     if (u.role === "group_admin") await assertManageable(u, id);
+    if ((await db.user.findUniqueOrThrow({ where: { id } })).deletedAt) return fail("That user was deleted");
     await db.user.update({ where: { id }, data: { status } });
     if (status === "inactive") await db.session.deleteMany({ where: { userId: id } });
     await audit(db, u, `user.${status === "inactive" ? "deactivated" : "reactivated"}`, "user", id);
     return ok(status === "inactive" ? "Deactivated · signed out everywhere" : "Reactivated");
+  });
+}
+
+/**
+ * Delete a user (admin only). They disappear from every list and can't sign in; their past tasks,
+ * attendance and audit rows stay. The email and login ID are freed so they can be used again.
+ */
+export async function deleteUser(fd: FormData): Promise<Result> {
+  return guard(async () => {
+    const u = await actor(["admin"]);
+    const id = str(fd, "id");
+    if (id === u.id) return fail("You can't delete yourself");
+    const t = await db.user.findUniqueOrThrow({ where: { id }, include: { csBrands: { include: { brand: { include: { cs: true } } } } } });
+    if (t.deletedAt) return fail("Already deleted");
+    const open = await db.task.count({ where: { status: { isDone: false }, OR: [{ csUserId: id }, { assignees: { some: { userId: id } } }] } });
+    if (open) return fail(`${t.firstName} still has ${open} open task${open === 1 ? "" : "s"}. Reassign or finish them first`);
+    const sole = t.csBrands.find((b) => b.brand.status === "active" && b.brand.cs.length === 1);
+    if (sole) return fail(`${t.firstName} is the only CS on ${sole.brand.name}. Add another CS there first`);
+    const freed = `deleted-${id.slice(0, 8)}`;
+    await db.$transaction(async (tx) => {
+      for (const b of t.csBrands.filter((b) => b.brand.cs.length > 1)) {
+        await tx.brandCs.deleteMany({ where: { brandId: b.brandId, userId: id } });
+        const next = b.brand.cs.find((c) => c.userId !== id);
+        if (b.isPrimary && next) await tx.brandCs.updateMany({ where: { brandId: b.brandId, userId: next.userId }, data: { isPrimary: true } });
+      }
+      await tx.user.updateMany({ where: { reportsToId: id }, data: { reportsToId: null } });
+      await tx.userManager.deleteMany({ where: { OR: [{ userId: id }, { managerId: id }] } });
+      await tx.session.deleteMany({ where: { userId: id } });
+      await tx.passwordReset.deleteMany({ where: { userId: id } });
+      await tx.user.update({ where: { id }, data: { status: "inactive", deletedAt: new Date(), passwordHash: null, email: `${freed}+${t.email}`, loginId: `${freed}+${t.loginId}` } });
+      await audit(tx, u, "user.deleted", "user", id, { email: t.email, loginId: t.loginId, role: t.role });
+    });
+    return ok(`${fullName(t)} deleted`);
   });
 }
 
@@ -188,6 +262,7 @@ export async function sendUserReset(fd: FormData): Promise<Result> {
     const u = await actor(["admin", "group_admin"]);
     const id = str(fd, "id");
     if (u.role === "group_admin") await assertManageable(u, id);
+    if ((await db.user.findUniqueOrThrow({ where: { id } })).deletedAt) return fail("That user was deleted");
     const link = await sendResetLink(id);
     await audit(db, u, "user.reset.sent", "user", id);
     return ok(process.env.SMTP_HOST ? "Reset link emailed" : `Reset link (dev, not emailed): ${link}`);

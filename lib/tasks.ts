@@ -74,6 +74,7 @@ export async function applyMove(tx: Tx, u: User & { impersonatorId?: string | nu
   const now = new Date();
   const data: Prisma.TaskUpdateInput = { status: { connect: { id: to.id } } };
   if (!t.startedAt && !to.isStart) data.startedAt = now;
+  if (to.isClientGate) data.shareWithClient = true; // waiting on the client means they can see it
   if (to.isReview) data.submittedAt = now;
   if (to.isDone) data.completedAt = now;
   else if (t.completedAt) data.completedAt = null;
@@ -92,7 +93,7 @@ export async function applyMove(tx: Tx, u: User & { impersonatorId?: string | nu
     const admins = await tx.user.findMany({ where: { status: "active", id: { not: u.id }, OR: [{ role: "admin" }, { role: "group_admin", groupId: { in: groups } }] }, select: { id: true } });
     admins.forEach((a) => notify.push({ userId: a.id, module: to.isDone && u.role === "client" ? "approval" : "task", title: u.role === "client" ? `${t.brand.name} ${to.isDone ? "approved" : "sent back"} ${t.name}` : `${who} moved ${t.brand.name} · ${t.name} to ${to.name}`, body: note ?? undefined, link: link("/admin/tasks") }));
   }
-  if (t.shareWithClient && (to.isClientGate || to.isDone) && u.role !== "client") {
+  if ((to.isClientGate || (t.shareWithClient && to.isDone)) && u.role !== "client") {
     t.brand.clientUsers.forEach((c) => notify.push({ userId: c.id, module: "approval", title: to.isClientGate ? `${t.name} is ready for your approval` : `${t.name} delivered`, link: to.isClientGate ? "/client/approvals" : `/client/work?piece=${t.id}` }));
   }
   const event = to.isRejected ? "task.rejected" : "task.status.changed";

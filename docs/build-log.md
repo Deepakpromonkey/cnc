@@ -174,3 +174,12 @@ Verified in headless Chromium (`dev-services/feat2.mjs`): bulk move/nudge, stuck
   - If tasks pass about 10k: split the data views into one branch per role and add indexes on task(cs_user_id) and eod_log(task_id), with matching @@index entries in schema.prisma.
   - A change to teamScope/brandScope/taskScope, or to a page's filter, needs the same change in the sarthi_* views (new migration). A v_* column change needs its v_my_* view dropped and recreated in the same migration. The checker flags drift.
   - Noticed, not changed (outside §10): app/api/invoices/[id]/pdf/route.ts refuses only employees. So a group admin can download invoice PDFs (drafts included) of their group's brands, although money pages are super-admin only for them.
+
+## Client pointers (Dec 2026)
+
+- **People:** employees can report to several CS (`user_manager`); an admin can be picked as "Reports to"; a CS's brands are set in one go from the user form; admins can delete a user (soft delete, `user.deleted_at`); lists open A to Z.
+- **Teams:** a CS only sees and assigns people from their own group. `saveTask` checks it too; people already on an older task may stay.
+- **Task form:** Brand POC replaces servicing, no image upload, up to five links.
+- **Client gate:** moving a task to the client-approval status always shares it. Request forms open with the contact name and number filled in.
+- **Invoices:** a PDF/JPG/PNG can be attached; it shows in both portals and goes out with the email. pdfkit's fonts are traced into the standalone build.
+- **Not done:** Sarthi rename, all-caps text, 500 KB image cap, WhatsApp API, OTP.

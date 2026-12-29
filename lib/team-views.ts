@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { db } from "./db";
 import { adminLookups, loadTasks } from "./views";
-import { brandScope, lateTaskWhere, name, settingValue, taskScope } from "./queries";
+import { brandScope, lateTaskWhere, name, reportsToWhere, settingValue, taskScope } from "./queries";
 import { fileUrl } from "./storage";
 import { brandStats } from "./brand-stats";
 import { DAY_MS, MONTHS, WEEKDAYS, dateKey, fmtDate, fmtTime, fmtWhen, istDateKey, istDateOnly, istMonthDate, istParts, istStartOfMonth } from "./time";
@@ -15,7 +15,9 @@ export async function teamLookups(u: User) {
   const scope = await brandScope(u);
   if (!scope) return L;
   const ids = new Set(scope);
-  return { ...L, brands: L.brands.filter((b) => ids.has(b.id)), projects: L.projects.filter((p) => ids.has(p.brandId)) };
+  // A CS works with their own group: the other team's people stay out of the pickers.
+  const own = <T extends { groupId: string | null }>(list: T[]) => (u.groupId ? list.filter((p) => p.groupId === u.groupId) : list);
+  return { ...L, brands: L.brands.filter((b) => ids.has(b.id)), projects: L.projects.filter((p) => ids.has(p.brandId)), employees: own(L.employees), cs: own(L.cs) };
 }
 
 /** Tasks a team member works with: assigned (employee) or on their brands (CS). Open + last 30 days done. */
@@ -234,7 +236,7 @@ export async function flagsGiven(u: User) {
 export async function myTeam(u: User) {
   const now = new Date();
   const today = istDateOnly(now), todayKey = istDateKey(now), month = istMonthDate(now);
-  const people = await db.user.findMany({ where: { reportsToId: u.id, role: "employee", status: "active" }, include: { department: true }, orderBy: { firstName: "asc" } });
+  const people = await db.user.findMany({ where: { ...reportsToWhere(u.id), role: "employee", status: "active" }, include: { department: true }, orderBy: { firstName: "asc" } });
   const ids = people.map((p) => p.id);
   const [days, open, late, eod, scores, leaves, company] = await Promise.all([
     db.attendanceDay.findMany({ where: { userId: { in: ids }, date: today } }),

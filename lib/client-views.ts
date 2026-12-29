@@ -141,7 +141,7 @@ export async function invoicesFor(u: User) {
       cls: i.status === "overdue" ? "brand" : i.status === "paid" ? "gold" : "dim",
       note: i.notes ?? i.items[0]?.description ?? "", items: i.items.map((x) => ({ d: x.description, a: inr(x.amountPaise) })),
       paidOn: i.paidAt ? `${fmtDate(i.paidAt)}, ${fmtTime(i.paidAt)}` : "", method: i.payments.map((p) => p.method.toUpperCase()).join(", "),
-      partPaid: paid > BigInt(0) && open ? inr(paid) : "", balance: open ? inr(i.totalPaise - paid) : "", payUrl: i.razorpayShortUrl, paidThisYear: !!i.paidAt && istParts(i.paidAt).y === istParts(now).y,
+      partPaid: paid > BigInt(0) && open ? inr(paid) : "", balance: open ? inr(i.totalPaise - paid) : "", payUrl: i.razorpayShortUrl, file: fileUrl(i.attachmentFileId, "o"), paidThisYear: !!i.paidAt && istParts(i.paidAt).y === istParts(now).y,
     };
   });
 }

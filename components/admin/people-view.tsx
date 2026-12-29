@@ -3,13 +3,13 @@ import { useMemo, useState } from "react";
 import { ActionButton, Chips, Search, useLiveDrawer, useUi } from "../kit";
 import { Field, Flag, PageHead, Pill, PlusIcon, Stats, ini } from "../ui";
 import { UserForm } from "./forms";
-import { sendUserReset, setUserStatus } from "@/app/actions/people";
+import { deleteUser, sendUserReset, setUserStatus } from "@/app/actions/people";
 import { ROLE_LABEL, roleClass } from "@/lib/status";
 
 export type UserVM = {
   id: string; name: string; role: string; status: string; email: string; login: string; dept: string; desig: string; mobile: string; photo: string | null; last: string;
   flags: string[]; score: number | null; tasks: number; open: number; fields: Record<string, string | null>; dobLabel: string;
-  group: string; groupId: string | null; reportsTo: string; reports: number; manageable: boolean; unassigned: boolean;
+  group: string; groupId: string | null; reportsTo: string; reports: number; manageable: boolean; deletable: boolean; unassigned: boolean;
 };
 
 function UserDrawer({ u }: { u: UserVM }) {
@@ -45,6 +45,7 @@ function UserDrawer({ u }: { u: UserVM }) {
         {u.status === "active"
           ? <ActionButton action={setUserStatus} values={{ id: u.id, status: "inactive" }} style={{ color: "var(--brand-ink)" }} confirm={`Deactivate ${u.name}? They are signed out everywhere.`}>Deactivate</ActionButton>
           : <ActionButton action={setUserStatus} values={{ id: u.id, status: "active" }}>Reactivate</ActionButton>}
+        {u.deletable ? <ActionButton action={deleteUser} values={{ id: u.id }} keepOpen={false} style={{ color: "var(--brand-ink)" }} confirm={`Delete ${u.name}? They lose access and leave every list. Past work stays on record. This can't be undone here.`}>Delete</ActionButton> : null}
       </div> : null}
     </>
   );
@@ -68,7 +69,7 @@ export function PeopleView({ users, deptCount, groups, superAdmin, initial }: { 
   const [f, setF] = useState("All");
   const [grp, setGrp] = useState("All groups");
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "role", dir: 1 });
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
   const openUser = useLiveDrawer(users, (u) => <UserDrawer u={u} />, "user", initial);
   const map: Record<string, string> = { Admins: "admin", "Group admins": "group_admin", "Client servicing": "cs", Employees: "employee", Clients: "client" };
   const rows = useMemo(() => {

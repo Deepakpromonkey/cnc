@@ -15,7 +15,7 @@ export type StatusVM = { id: string; name: string; cls: string; tone: string; is
 export type AttachVM = { id: string; kind: "upload" | "link"; url: string; label: string; thumb: string | null; client: boolean };
 export type TaskVM = {
   id: string; code: string; name: string; desc: string; brand: string; brandId: string; project: string; projectId: string;
-  status: StatusVM; priority: string; priorityLabel: string; title: string; titleId: string; serv: string; servId: string;
+  status: StatusVM; priority: string; priorityLabel: string; title: string; titleId: string; serv: string; servId: string; poc: string; pocPhone: string;
   start: string; startKey: string; due: string; dueKey: string; dueTime: string; late: string; isLate: boolean; dueToday: boolean;
   assignees: { id: string; name: string; dept: string }[]; cs: Opt; by: string; share: boolean; nudge: boolean;
   attachments: AttachVM[]; history: { text: string; when: string; by: string; red: boolean }[]; eod: { text: string; when: string; by: string }[];
@@ -49,7 +49,7 @@ export function taskVM(t: TaskRow, now = new Date()): TaskVM {
   const cr = t.ratings.find((r) => r.raterKind === "client");
   return {
     id: t.id, code: `T-${t.code}`, name: t.name, desc: t.description ?? "", brand: t.brand.name, brandId: t.brandId, project: t.project.name, projectId: t.projectId,
-    status: st, priority: t.priority, priorityLabel: priorityLabel(t.priority), title: t.title.name, titleId: t.titleId, serv: t.servicing?.name ?? "", servId: t.servicingTypeId ?? "",
+    status: st, priority: t.priority, priorityLabel: priorityLabel(t.priority), title: t.title.name, titleId: t.titleId, serv: t.servicing?.name ?? "", servId: t.servicingTypeId ?? "", poc: t.brand.pocName ?? "", pocPhone: t.brand.pocPhone ?? "",
     start: fmtDate(t.startDate), startKey: dateKey(t.startDate), due: fmtDue(t.deadlineAt, now), dueKey: istDateKey(t.deadlineAt), dueTime: istTimeKey(t.deadlineAt),
     late, isLate: !!late, dueToday: isIstToday(t.deadlineAt, now),
     assignees: t.assignees.map((a) => ({ id: a.userId, name: name(a.user), dept: a.department?.name ?? "" })),
@@ -84,7 +84,7 @@ export async function adminLookups(u?: Viewer) {
     statusVMs(),
     db.taskTitle.findMany({ where: { status: "active" }, orderBy: { name: "asc" } }),
     db.servicingType.findMany({ where: { status: "active" }, orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { role: { in: ["admin", "group_admin", "cs", "employee"] }, status: "active", ...(u?.role === "group_admin" && team ? { id: { in: team } } : {}) }, include: { department: true }, orderBy: { firstName: "asc" } }),
+    db.user.findMany({ where: { role: { in: ["admin", "group_admin", "cs", "employee"] }, status: "active", ...(u?.role === "group_admin" && team ? { OR: [{ id: { in: team } }, { role: "admin" }] } : {}) }, include: { department: true }, orderBy: { firstName: "asc" } }),
     db.department.findMany({ where: { status: "active" }, orderBy: { order: "asc" } }),
     db.scopeOfWork.findMany({ where: { status: "active" }, orderBy: { name: "asc" } }),
     db.flagType.findMany({ where: { status: "active" }, orderBy: { points: "desc" } }),
@@ -95,7 +95,7 @@ export async function adminLookups(u?: Viewer) {
   return {
     me: { id: u?.id ?? "", role: u?.role ?? "admin", groupId: u?.groupId ?? null },
     groups: groups.map((g) => ({ id: g.id, name: g.name })),
-    brands: brands.map((b) => ({ id: b.id, name: b.name, cs: b.cs.map((c) => c.userId), terms: b.paymentTerms ?? "" })),
+    brands: brands.map((b) => ({ id: b.id, name: b.name, cs: b.cs.map((c) => c.userId), terms: b.paymentTerms ?? "", poc: b.pocName ?? "", pocPhone: b.pocPhone ?? "" })),
     projects, statuses: st,
     titles: titles.map((t) => ({ id: t.id, name: t.name })), servicing: servicing.map((s) => ({ id: s.id, name: s.name })),
     employees: staff.filter((p) => p.role === "employee").map(person), cs: staff.filter((p) => p.role === "cs").map(person),

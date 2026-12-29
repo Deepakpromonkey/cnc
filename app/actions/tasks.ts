@@ -4,12 +4,12 @@ import { db } from "@/lib/db";
 import { actor, fullName } from "@/lib/auth";
 import { audit, emit } from "@/lib/events";
 import { assertBrand, assertTask, loadTask, moveTask } from "@/lib/tasks";
-import { teamScope } from "@/lib/queries";
 import { cleanUrl, filesFrom, saveImages } from "@/lib/storage";
 import { all, bool, fail, guard, ok, opt, str, type Result } from "@/lib/result";
 import { dateOnly, fmtDue, fromIst } from "@/lib/time";
 import { PRIORITIES } from "@/lib/status";
 
+const MAX_LINKS = 5;
 const pri = (v: string) => (PRIORITIES.includes(v as Priority) ? (v as Priority) : "normal");
 
 /** Create or edit a task (§6.3 required fields). Admin, or CS on own brands. */
@@ -30,10 +30,19 @@ export async function saveTask(fd: FormData): Promise<Result> {
     if (!deadlineDate) return fail("Set a deadline date and time");
     const titleId = str(fd, "titleId");
     if (!titleId) return fail("Pick a task title");
-    if (u.role === "group_admin") {
-      const team = (await teamScope(u)) ?? [];
-      if (![...assigneeIds, csUserId].every((x) => team.includes(x))) return fail("Assign people from your own group");
+    if (u.groupId && (u.role === "group_admin" || u.role === "cs")) {
+      // Own group only. People already on the task may stay, so older cross-team tasks remain editable.
+      const was = id ? await loadTask(id) : null;
+      const kept = new Set(was ? [was.csUserId, ...was.assignees.map((a) => a.userId)] : []);
+      const added = [...new Set([...assigneeIds, csUserId])].filter((x) => !kept.has(x));
+      const inGroup = await db.user.count({ where: { id: { in: added }, groupId: u.groupId } });
+      if (inGroup !== added.length) return fail("Assign people from your own group");
     }
+
+    const typed = all(fd, "links").map((l) => l.trim()).filter(Boolean);
+    if (typed.length > MAX_LINKS) return fail(`Up to ${MAX_LINKS} links per task`);
+    const links = typed.map((l) => cleanUrl(l)).filter(Boolean) as string[];
+    if (links.length !== typed.length) return fail("One of the links isn't a web address");
 
     let projectId = str(fd, "projectId");
     const newProject = str(fd, "newProject");
@@ -55,12 +64,11 @@ export async function saveTask(fd: FormData): Promise<Result> {
 
     const people = await db.user.findMany({ where: { id: { in: assigneeIds } } });
     const data = {
-      brandId, projectId, titleId, name, description: opt(fd, "description"), servicingTypeId: opt(fd, "servicingTypeId"),
+      brandId, projectId, titleId, name, description: opt(fd, "description"), ...(fd.has("servicingTypeId") ? { servicingTypeId: opt(fd, "servicingTypeId") } : {}),
       priority: pri(str(fd, "priority")), startDate, deadlineAt, csUserId,
       shareWithClient: bool(fd, "shareWithClient"), sarthiNudge: bool(fd, "sarthiNudge"),
     };
     const files = await saveImages(filesFrom(fd, "files"), "task", u.id);
-    const links = ["link", "link2"].map((k) => cleanUrl(fd.get(k))).filter(Boolean) as string[];
 
     if (id) {
       const before = await loadTask(id);

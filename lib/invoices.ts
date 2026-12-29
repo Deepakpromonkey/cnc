@@ -8,6 +8,7 @@ import { fullName } from "./auth";
 import { inr } from "./money";
 import { fmtDate, istDateOnly } from "./time";
 import { invoicePdf } from "./pdf";
+import { storage } from "./storage";
 
 export const invNo = (n: number) => `INV-${n}`;
 
@@ -37,10 +38,12 @@ export async function sendInvoice(id: string, by: { id: string }) {
   });
   if (clients.length) {
     const pdf = await invoicePdf(id);
+    const f = inv.attachmentFileId ? await db.file.findUnique({ where: { id: inv.attachmentFileId } }) : null;
+    const own = f ? { filename: f.originalName, content: await storage.get(f.storageKey) } : null;
     await sendMail({
       to: clients.map((c) => c.email), subject: `${invNo(inv.number)} from Coffee & Creative · ${inr(inv.totalPaise)}`,
       text: `Hi,\n\nYour invoice ${invNo(inv.number)} for ${inr(inv.totalPaise)} is due on ${fmtDate(inv.dueDate, true)}.\nPay online (UPI, card, netbanking): ${link.short_url}\nOr from your portal: ${process.env.APP_URL}/client/money\n\n— Coffee & Creative`,
-      attachments: [{ filename: `${invNo(inv.number)}.pdf`, content: pdf }],
+      attachments: [{ filename: `${invNo(inv.number)}.pdf`, content: pdf }, ...(own ? [own] : [])],
     });
   }
   return link.short_url;

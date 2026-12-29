@@ -320,6 +320,7 @@ export function MoneyView({ list, terms, gst, initial, justPaid }: { list: Invoi
                 {i.partPaid ? <Field label="Paid so far" value={`${i.partPaid} · balance ${i.balance}`} /> : null}
                 {i.paidOn ? <Field label="Paid" value={`${i.paidOn} · ${i.method || "Razorpay"}`} wide /> : null}
               </div>
+              {i.file ? <a className="btn" style={{ justifySelf: "start" }} href={i.file} target="_blank" rel="noopener">Open attached invoice</a> : null}
               {i.status === "paid" ? (
                 <div className="actions">
                   <a className="btn" href={`/api/invoices/${i.id}/pdf?receipt=1`} target="_blank" rel="noopener">Download receipt</a>

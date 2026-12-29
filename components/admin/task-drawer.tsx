@@ -67,6 +67,7 @@ export function TaskDrawer({ t, flag }: { t: TaskVM; flag?: boolean }) {
       <div className="pgrid">
         <div className="pf wide"><span>Assigned to</span><div className="bar" style={{ marginTop: 4, gap: 10 }}>{t.assignees.map((a) => <Who key={a.id} n={a.name} sub={a.dept} />)}</div></div>
         <Field label="CS"><Who n={t.cs.name} /></Field>
+        <Field label="Brand POC" value={[t.poc, t.pocPhone].filter(Boolean).join(" · ")} />
         <Field label="Created by"><Who n={t.by} /></Field>
         <Field label="Start" value={t.start} />
         <Field label="Deadline (IST)" value={t.due} />

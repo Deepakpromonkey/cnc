@@ -173,6 +173,7 @@ enum FilePurpose {
   announcement
   company_logo
   backdrop
+  invoice
 }
 
 enum NotificationModule {
@@ -253,38 +254,42 @@ model User {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy       String?      @map("created_by") @db.Uuid
+  /// Removed by the admin: hidden everywhere, history stays (client request 2026-12-23).
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz
   // Hierarchy (client request 2026-11-04): group admin → CS → employee.
   groupId         String?      @map("group_id") @db.Uuid
   reportsToId     String?      @map("reports_to_id") @db.Uuid
 
-  group       TeamGroup?  @relation(fields: [groupId], references: [id], onDelete: Restrict)
-  reportsTo   User?       @relation("ReportsTo", fields: [reportsToId], references: [id], onDelete: SetNull)
-  reports     User[]      @relation("ReportsTo")
-  brand       Brand?      @relation("BrandClients", fields: [brandId], references: [id], onDelete: Restrict)
-  department  Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  photo       File?       @relation("UserPhoto", fields: [photoFileId], references: [id])
-  sessions    Session[]
-  csBrands    BrandCs[]
-  assignments TaskAssignee[]
-  csTasks     Task[]      @relation("TaskCs")
-  createdTasks Task[]     @relation("TaskCreator")
-  notifications Notification[]
-  flagsReceived Flag[]    @relation("FlagTarget")
-  flagsGiven    Flag[]    @relation("FlagGiver")
-  scores        PerformanceScore[]
+  group              TeamGroup?          @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  reportsTo          User?               @relation("ReportsTo", fields: [reportsToId], references: [id], onDelete: SetNull)
+  reports            User[]              @relation("ReportsTo")
+  managers           UserManager[]       @relation("ManagedUser")
+  manages            UserManager[]       @relation("Manager")
+  brand              Brand?              @relation("BrandClients", fields: [brandId], references: [id], onDelete: Restrict)
+  department         Department?         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  photo              File?               @relation("UserPhoto", fields: [photoFileId], references: [id])
+  sessions           Session[]
+  csBrands           BrandCs[]
+  assignments        TaskAssignee[]
+  csTasks            Task[]              @relation("TaskCs")
+  createdTasks       Task[]              @relation("TaskCreator")
+  notifications      Notification[]
+  flagsReceived      Flag[]              @relation("FlagTarget")
+  flagsGiven         Flag[]              @relation("FlagGiver")
+  scores             PerformanceScore[]
   attendanceSessions AttendanceSession[]
   attendanceDays     AttendanceDay[]
   eodLogs            EodLog[]
-  concerns           Concern[] @relation("ConcernRaiser")
-  ownedConcerns      Concern[] @relation("ConcernOwner")
+  concerns           Concern[]           @relation("ConcernRaiser")
+  ownedConcerns      Concern[]           @relation("ConcernOwner")
   concernReplies     ConcernReply[]
-  leaveRequests      LeaveRequest[] @relation("LeaveRequester")
+  leaveRequests      LeaveRequest[]      @relation("LeaveRequester")
   taskComments       TaskComment[]
   projectComments    ProjectComment[]
   statusChanges      TaskStatusHistory[]
   ratings            TaskRating[]
-  ownedRequests      WorkRequest[] @relation("RequestOwner")
-  raisedRequests     WorkRequest[] @relation("RequestRaiser")
+  ownedRequests      WorkRequest[]       @relation("RequestOwner")
+  raisedRequests     WorkRequest[]       @relation("RequestRaiser")
   requestReplies     WorkRequestReply[]
   announcements      Announcement[]
   invoicesCreated    Invoice[]
@@ -294,6 +299,19 @@ model User {
   @@index([groupId])
   @@index([reportsToId])
   @@map("user")
+}
+
+/// Extra CS an employee reports to, besides reports_to_id (client request 2026-12-23).
+model UserManager {
+  userId    String @map("user_id") @db.Uuid
+  managerId String @map("manager_id") @db.Uuid
+
+  user    User @relation("ManagedUser", fields: [userId], references: [id], onDelete: Cascade)
+  manager User @relation("Manager", fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@id([userId, managerId])
+  @@index([managerId])
+  @@map("user_manager")
 }
 
 /// A team inside CNC, headed by one or more group admins (client request 2026-11-04).
@@ -311,15 +329,15 @@ model TeamGroup {
 }
 
 model Session {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  tokenHash  String   @unique @map("token_hash")
-  ip         String?
-  userAgent  String?  @map("user_agent")
-  expiresAt  DateTime @map("expires_at") @db.Timestamptz
-  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
-  impersonatorId String? @map("impersonator_id") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  tokenHash      String   @unique @map("token_hash")
+  ip             String?
+  userAgent      String?  @map("user_agent")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
+  impersonatorId String?  @map("impersonator_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -340,12 +358,12 @@ model PasswordReset {
 }
 
 model Department {
-  id     String       @id @default(uuid()) @db.Uuid
-  name   String       @unique
-  order  Int          @default(0)
-  status ActiveStatus @default(active)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @unique
+  order     Int          @default(0)
+  status    ActiveStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
   users     User[]
   assignees TaskAssignee[]
@@ -368,11 +386,11 @@ model ScopeOfWork {
 }
 
 model TaskTitle {
-  id     String       @id @default(uuid()) @db.Uuid
-  name   String       @unique
-  status ActiveStatus @default(active)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @unique
+  status    ActiveStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
   tasks Task[]
 
@@ -417,14 +435,14 @@ model TaskStatus {
 }
 
 model FlagType {
-  id      String       @id @default(uuid()) @db.Uuid
-  name    String       @unique
-  colour  FlagColour
-  points  Int
-  note    String?
-  status  ActiveStatus @default(active)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @unique
+  colour    FlagColour
+  points    Int
+  note      String?
+  status    ActiveStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
   flags Flag[]
 
@@ -467,15 +485,15 @@ model Brand {
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy             String?      @map("created_by") @db.Uuid
 
-  logo         File?         @relation("BrandLogo", fields: [logoFileId], references: [id])
-  clientUsers  User[]        @relation("BrandClients")
-  cs           BrandCs[]
-  scope        BrandScope[]
-  projects     Project[]
-  tasks        Task[]
-  requests     WorkRequest[]
-  invoices     Invoice[]
-  flags        Flag[]
+  logo        File?         @relation("BrandLogo", fields: [logoFileId], references: [id])
+  clientUsers User[]        @relation("BrandClients")
+  cs          BrandCs[]
+  scope       BrandScope[]
+  projects    Project[]
+  tasks       Task[]
+  requests    WorkRequest[]
+  invoices    Invoice[]
+  flags       Flag[]
 
   @@index([status])
   @@map("brand")
@@ -595,21 +613,21 @@ model Task {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  brand       Brand          @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  project     Project        @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  title       TaskTitle      @relation(fields: [titleId], references: [id], onDelete: Restrict)
-  servicing   ServicingType? @relation(fields: [servicingTypeId], references: [id], onDelete: Restrict)
-  status      TaskStatus     @relation(fields: [statusId], references: [id], onDelete: Restrict)
-  cs          User           @relation("TaskCs", fields: [csUserId], references: [id], onDelete: Restrict)
-  createdBy   User?          @relation("TaskCreator", fields: [createdById], references: [id])
-  assignees   TaskAssignee[]
-  attachments TaskAttachment[]
-  history     TaskStatusHistory[]
-  comments    TaskComment[]
-  eodLogs     EodLog[]
-  ratings     TaskRating[]
-  flags       Flag[]
-  convertedFrom WorkRequest[] @relation("ConvertedTask")
+  brand         Brand               @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  project       Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  title         TaskTitle           @relation(fields: [titleId], references: [id], onDelete: Restrict)
+  servicing     ServicingType?      @relation(fields: [servicingTypeId], references: [id], onDelete: Restrict)
+  status        TaskStatus          @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  cs            User                @relation("TaskCs", fields: [csUserId], references: [id], onDelete: Restrict)
+  createdBy     User?               @relation("TaskCreator", fields: [createdById], references: [id])
+  assignees     TaskAssignee[]
+  attachments   TaskAttachment[]
+  history       TaskStatusHistory[]
+  comments      TaskComment[]
+  eodLogs       EodLog[]
+  ratings       TaskRating[]
+  flags         Flag[]
+  convertedFrom WorkRequest[]       @relation("ConvertedTask")
 
   @@index([brandId, statusId])
   @@index([deadlineAt])
@@ -758,16 +776,16 @@ model AttendanceDay {
 }
 
 model LeaveRequest {
-  id         String      @id @default(uuid()) @db.Uuid
-  userId     String      @map("user_id") @db.Uuid
-  fromDate   DateTime    @map("from_date") @db.Date
-  toDate     DateTime    @map("to_date") @db.Date
-  type       LeaveType
-  reason     String?
-  status     LeaveStatus @default(pending)
-  decidedBy  String?     @map("decided_by") @db.Uuid
-  decidedAt  DateTime?   @map("decided_at") @db.Timestamptz
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  fromDate  DateTime    @map("from_date") @db.Date
+  toDate    DateTime    @map("to_date") @db.Date
+  type      LeaveType
+  reason    String?
+  status    LeaveStatus @default(pending)
+  decidedBy String?     @map("decided_by") @db.Uuid
+  decidedAt DateTime?   @map("decided_at") @db.Timestamptz
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz
 
   user User @relation("LeaveRequester", fields: [userId], references: [id], onDelete: Restrict)
 
@@ -814,19 +832,19 @@ model ConcernReply {
 }
 
 model Flag {
-  id             String         @id @default(uuid()) @db.Uuid
-  flagTypeId     String         @map("flag_type_id") @db.Uuid
-  targetUserId   String         @map("target_user_id") @db.Uuid
-  targetRole     FlagTargetRole @map("target_role")
-  givenByUserId  String         @map("given_by_user_id") @db.Uuid
-  brandId        String?        @map("brand_id") @db.Uuid
-  projectId      String?        @map("project_id") @db.Uuid
-  taskId         String?        @map("task_id") @db.Uuid
-  subject        String
-  feedback       String
-  pointsApplied  Int            @map("points_applied")
-  month          DateTime       @db.Date
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  id            String         @id @default(uuid()) @db.Uuid
+  flagTypeId    String         @map("flag_type_id") @db.Uuid
+  targetUserId  String         @map("target_user_id") @db.Uuid
+  targetRole    FlagTargetRole @map("target_role")
+  givenByUserId String         @map("given_by_user_id") @db.Uuid
+  brandId       String?        @map("brand_id") @db.Uuid
+  projectId     String?        @map("project_id") @db.Uuid
+  taskId        String?        @map("task_id") @db.Uuid
+  subject       String
+  feedback      String
+  pointsApplied Int            @map("points_applied")
+  month         DateTime       @db.Date
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
 
   type    FlagType @relation(fields: [flagTypeId], references: [id], onDelete: Restrict)
   target  User     @relation("FlagTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
@@ -840,13 +858,13 @@ model Flag {
 }
 
 model PerformanceScore {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  month       DateTime @db.Date
-  score       Int
-  rankInDept  Int?     @map("rank_in_dept")
-  breakdown   Json
-  computedAt  DateTime @default(now()) @map("computed_at") @db.Timestamptz
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  month      DateTime @db.Date
+  score      Int
+  rankInDept Int?     @map("rank_in_dept")
+  breakdown  Json
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -967,15 +985,17 @@ model Invoice {
   viewedAt         DateTime?     @map("viewed_at") @db.Timestamptz
   paidAt           DateTime?     @map("paid_at") @db.Timestamptz
   remindersEnabled Boolean       @default(true) @map("reminders_enabled")
+  attachmentFileId String?       @map("attachment_file_id") @db.Uuid
   createdById      String?       @map("created_by") @db.Uuid
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  brand     Brand          @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  createdBy User?          @relation(fields: [createdById], references: [id])
-  items     InvoiceItem[]
-  payments  Payment[]
-  events    InvoiceEvent[]
+  brand      Brand          @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  createdBy  User?          @relation(fields: [createdById], references: [id])
+  attachment File?          @relation(fields: [attachmentFileId], references: [id], onDelete: SetNull)
+  items      InvoiceItem[]
+  payments   Payment[]
+  events     InvoiceEvent[]
 
   @@index([brandId, status])
   @@map("invoice")
@@ -1046,6 +1066,7 @@ model File {
   requestFiles    WorkRequestAttachment[]
   concerns        Concern[]
   announcements   Announcement[]
+  invoices        Invoice[]
 
   @@map("file")
 }

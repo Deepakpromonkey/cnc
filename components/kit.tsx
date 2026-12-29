@@ -210,6 +210,29 @@ export function Sel({ name, options, value, multiple, required, placeholder }: {
   );
 }
 
+/** Tick several people or brands, with "Select all" and a search box for long lists. */
+export function PickMany({ name, options, value = [], empty = "Nothing to pick yet." }: { name: string; options: [string, string][]; value?: string[]; empty?: string }) {
+  const [on, setOn] = useState<string[]>(value.filter((v) => options.some(([k]) => k === v)));
+  const [q, setQ] = useState("");
+  const shown = options.filter(([, l]) => l.toLowerCase().includes(q.trim().toLowerCase()));
+  const allOn = shown.length > 0 && shown.every(([k]) => on.includes(k));
+  if (!options.length) return <p className="muted small" style={{ margin: 0 }}>{empty}</p>;
+  return (
+    <div className="pickmany">
+      {on.map((v) => <input key={v} type="hidden" name={name} value={v} />)}
+      <div className="pm-h">
+        {options.length > 8 ? <input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} placeholder="Search" aria-label="Search the list" /> : null}
+        <button type="button" className="linkbtn" onClick={() => { const ids = shown.map(([k]) => k); setOn(allOn ? on.filter((v) => !ids.includes(v)) : [...new Set([...on, ...ids])]); }}>{allOn ? "Clear all" : "Select all"}</button>
+        <small>{on.length} selected</small>
+      </div>
+      <div className="pm-l">
+        {shown.map(([k, l]) => <label key={k}><input type="checkbox" checked={on.includes(k)} onChange={() => setOn(on.includes(k) ? on.filter((v) => v !== k) : [...on, k])} /><span>{l}</span></label>)}
+        {!shown.length ? <small>No match.</small> : null}
+      </div>
+    </div>
+  );
+}
+
 /** Single image (logo / photo) with live preview. */
 export function UploadOne({ name, label, hint, round, existing }: { name: string; label: string; hint: string; round?: boolean; existing?: string | null }) {
   const [src, setSrc] = useState<string | null>(existing ?? null);

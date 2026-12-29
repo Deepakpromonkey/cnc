@@ -9,7 +9,7 @@ import { bool, fail, guard, ok, opt, str, type Result } from "@/lib/result";
 import { dateOnly, istDateKey, istMonthDate } from "@/lib/time";
 import { praisePoints } from "@/lib/scoring";
 import { materialiseDay } from "@/lib/attendance";
-import { brandScope, settingValue, teamScope } from "@/lib/queries";
+import { brandScope, reportsToWhere, settingValue, teamScope } from "@/lib/queries";
 import { CONCERN_CATEGORIES, PRIORITIES } from "@/lib/status";
 
 // ---------- concerns (§6.8) ----------
@@ -202,7 +202,7 @@ export async function raiseFlag(fd: FormData): Promise<Result> {
     if (u.role === "group_admin") await assertPerson(u, target.id);
     if (u.role === "cs") {
       if (target.role !== "employee") return fail("CS can flag employees only");
-      const reportsToMe = target.reportsToId === u.id;
+      const reportsToMe = !!(await db.user.count({ where: { id: target.id, ...reportsToWhere(u.id) } }));
       const mine = reportsToMe || (await db.task.count({ where: { cs: { id: u.id }, assignees: { some: { userId: target.id } } } }));
       if (!mine) return fail("They don't report to you or work on your brands");
     }

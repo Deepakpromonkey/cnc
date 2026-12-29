@@ -19,6 +19,9 @@ export type Viewer = Pick<User, "id" | "role" | "brandId" | "groupId">;
 /** Super admin or group admin: both use the admin portal; group admins see their group only. */
 export const isAdminish = (u: Pick<User, "role">) => u.role === "admin" || u.role === "group_admin";
 
+/** Users reporting to `id`: their main manager, or one of the extra ones. */
+export const reportsToWhere = (id: string): Prisma.UserWhereInput => ({ OR: [{ reportsToId: id }, { managers: { some: { managerId: id } } }] });
+
 /**
  * People a user may see (hierarchy, client request 2026-11-04): null = everyone (super admin).
  * Group admin → everyone in their group. CS → themselves + employees reporting to them. Employee → self.
@@ -29,7 +32,7 @@ export const teamScope = cache(async (u: Viewer): Promise<string[] | null> => {
     if (!u.groupId) return [u.id];
     return (await db.user.findMany({ where: { groupId: u.groupId, role: { not: "client" } }, select: { id: true } })).map((x) => x.id);
   }
-  if (u.role === "cs") return [u.id, ...(await db.user.findMany({ where: { reportsToId: u.id, role: "employee" }, select: { id: true } })).map((x) => x.id)];
+  if (u.role === "cs") return [u.id, ...(await db.user.findMany({ where: { ...reportsToWhere(u.id), role: "employee" }, select: { id: true } })).map((x) => x.id)];
   if (u.role === "employee") return [u.id];
   return [];
 });
